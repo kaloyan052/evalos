@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EvalOS — Prop-Firm Asymmetric Sizing &amp; Monte Carlo Terminal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="terminal-shell">
+    <!-- Top Command Bar -->
+    <header class="command-bar">
+      <div class="brand-block">
+        <div class="brand-title-row">
+          <h1 class="brand-title">EvalOS</h1>
+          <span class="brand-tag">Prop-EV Terminal v1.0</span>
+        </div>
+        <p class="brand-sub">Block-Bootstrap Prop Simulation, Drawdown Reality &amp; Asymmetric Sizing</p>
+      </div>
+
+      <nav class="preset-bar" aria-label="Firm Presets">
+        <button type="button" class="preset-btn active" data-preset="ftmo_1step_100k">FTMO 1-Step 100K</button>
+        <button type="button" class="preset-btn" data-preset="ftmo_2step_100k">FTMO 2-Step 100K</button>
+        <button type="button" class="preset-btn" data-preset="brightfunded_2step_100k">BrightFunded 100K</button>
+        <button type="button" class="preset-btn" data-preset="fintokei_pro_100k">Fintokei Pro 100K</button>
+        <button type="button" class="preset-btn" data-preset="futures_50k_eod">50K Futures EOD</button>
+      </nav>
+
+      <div class="command-actions">
+        <div class="efficiency-badge" id="headerEfficiencyBadge" title="Challenge fee divided by thousands of dollars of maximum allowed drawdown">
+          <span class="badge-label">Fee / $1K Max DD</span>
+          <span class="badge-value mono" id="headerFeePer1k">—</span>
+        </div>
+        <button type="button" class="action-btn" id="btnResample" title="Advance PRNG seed and re-run Monte Carlo paths">Resample</button>
+        <button type="button" class="action-btn ghost" id="btnResetPreset" title="Restore active preset defaults">Reset</button>
+      </div>
+    </header>
+
+    <!-- Interactive Warning Rail -->
+    <section class="warning-rail" id="warningRail" aria-live="polite"></section>
+
+    <!-- Main 2-Column Terminal Workspace -->
+    <main class="workspace-grid">
+      <!-- Left Rail: Controls -->
+      <aside class="control-rail">
+        <!-- 1. Firm Rules -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Firm Rules</h2>
+            <span class="panel-meta mono" id="activePresetName">FTMO 1-Step 100K</span>
+          </div>
+          <div class="rule-grid">
+            <label class="field">
+              <span class="field-label">Account Size ($)</span>
+              <input type="number" id="ruleAccountSize" min="5000" max="1000000" step="5000" />
+            </label>
+            <label class="field">
+              <span class="field-label">Drawdown Mode</span>
+              <select id="ruleDdType">
+                <option value="EOD_TRAILING">EOD Trailing</option>
+                <option value="STATIC">Static Balance</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Step 1 Target (%)</span>
+              <input type="number" id="ruleStep1Target" min="1" max="30" step="0.5" />
+            </label>
+            <label class="field">
+              <span class="field-label">Step 2 Target (%)</span>
+              <input type="number" id="ruleStep2Target" min="0" max="20" step="0.5" />
+            </label>
+            <label class="field">
+              <span class="field-label">Daily Loss Limit (%)</span>
+              <input type="number" id="ruleDailyLoss" min="0" max="20" step="0.5" />
+            </label>
+            <label class="field">
+              <span class="field-label">Max Drawdown (%)</span>
+              <input type="number" id="ruleMaxDd" min="1" max="30" step="0.5" />
+            </label>
+            <label class="field">
+              <span class="field-label">Best-Day Cap (%)</span>
+              <input type="number" id="ruleBestDayCap" min="0" max="100" step="5" />
+            </label>
+            <label class="field">
+              <span class="field-label">Profit Split (%)</span>
+              <input type="number" id="ruleProfitSplit" min="20" max="100" step="5" />
+            </label>
+            <label class="field">
+              <span class="field-label">Fee Amount</span>
+              <input type="number" id="ruleFeeAmount" min="0" max="5000" step="1" />
+            </label>
+            <label class="field">
+              <span class="field-label">Billing &amp; Currency</span>
+              <select id="ruleBillingCombo">
+                <option value="EUR_ONE_TIME">EUR (One-Time)</option>
+                <option value="USD_ONE_TIME">USD (One-Time)</option>
+                <option value="USD_MONTHLY_SUB">USD (/Month Sub)</option>
+                <option value="EUR_MONTHLY_SUB">EUR (/Month Sub)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Payout Cycle Target (%)</span>
+              <input type="number" id="rulePayoutTarget" min="1" max="20" step="0.5" />
+            </label>
+            <label class="field">
+              <span class="field-label">FX USD / EUR</span>
+              <input type="number" id="ruleFxRate" min="0.80" max="1.40" step="0.01" />
+            </label>
+          </div>
+        </section>
+
+        <!-- 2. Asymmetric Risk Controls -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Asymmetric Sizing</h2>
+            <span class="panel-meta mono" id="sizingSummaryMeta">2.00% / 1.00% / 1.25%</span>
+          </div>
+          <div class="slider-stack">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderEvalRisk">Eval Risk / Trade</label>
+                <span class="slider-val mono" id="valEvalRisk">2.00%</span>
+              </div>
+              <input type="range" id="sliderEvalRisk" min="0.25" max="6.00" step="0.05" value="2.00" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderFundedPre">Funded Risk (Pre-1st-Payout)</label>
+                <span class="slider-val mono" id="valFundedPre">1.00%</span>
+              </div>
+              <input type="range" id="sliderFundedPre" min="0.25" max="4.00" step="0.05" value="1.00" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderFundedPost">Funded Risk (Post-1st-Payout)</label>
+                <span class="slider-val mono" id="valFundedPost">1.25%</span>
+              </div>
+              <input type="range" id="sliderFundedPost" min="0.25" max="4.00" step="0.05" value="1.25" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderMaxTradesDay">Max Trades / Day</label>
+                <span class="slider-val mono" id="valMaxTradesDay">1</span>
+              </div>
+              <input type="range" id="sliderMaxTradesDay" min="1" max="10" step="1" value="1" />
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Strategy Edge & CSV Ledger -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Return Generator</h2>
+            <div class="mode-switch" role="tablist">
+              <button type="button" class="mode-tab active" data-mode="parametric">Parametric</button>
+              <button type="button" class="mode-tab" data-mode="csv">Paste R-CSV</button>
+            </div>
+          </div>
+
+          <div id="parametricControls" class="slider-stack">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderMeanEdge">Mean Edge (R / Trade)</label>
+                <span class="slider-val mono" id="valMeanEdge">+0.080R</span>
+              </div>
+              <input type="range" id="sliderMeanEdge" min="-0.150" max="0.400" step="0.005" value="0.080" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderWinRate">Win Rate</label>
+                <span class="slider-val mono" id="valWinRate">43.2%</span>
+              </div>
+              <input type="range" id="sliderWinRate" min="15.0" max="80.0" step="0.5" value="43.2" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderPayoffRR">Payoff R:R</label>
+                <span class="slider-val mono" id="valPayoffRR">1.50R</span>
+              </div>
+              <input type="range" id="sliderPayoffRR" min="0.50" max="4.00" step="0.05" value="1.50" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderTradesYear">Trades / Year</label>
+                <span class="slider-val mono" id="valTradesYear">250</span>
+              </div>
+              <input type="range" id="sliderTradesYear" min="40" max="1200" step="10" value="250" />
+            </div>
+          </div>
+
+          <div id="csvControls" class="csv-box hidden">
+            <div class="csv-preset-row">
+              <button type="button" class="mini-btn" data-csv-sample="trend">+0.08R Sample</button>
+              <button type="button" class="mini-btn" data-csv-sample="breakout">+0.12R Breakout</button>
+              <button type="button" class="mini-btn" data-csv-sample="zero_edge">0.00R Noise</button>
+            </div>
+            <textarea id="csvTextarea" rows="5" spellcheck="false" placeholder="Paste R-multiples (one per line or date,R CSV)&#10;e.g.&#10;1.50&#10;-1.00&#10;1.45"></textarea>
+            <div class="csv-stats mono" id="csvStatsReadout">No ledger loaded.</div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderTradesYearCsv">Trades / Year (Cadence)</label>
+                <span class="slider-val mono" id="valTradesYearCsv">250</span>
+              </div>
+              <input type="range" id="sliderTradesYearCsv" min="40" max="1200" step="10" value="250" />
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Monte Carlo Engine -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Monte Carlo Engine</h2>
+            <span class="panel-meta mono" id="simRuntimeMeta">—</span>
+          </div>
+          <div class="slider-stack">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderNumPaths">Simulation Paths</label>
+                <span class="slider-val mono" id="valNumPaths">2,000</span>
+              </div>
+              <input type="range" id="sliderNumPaths" min="500" max="5000" step="250" value="2000" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="sliderBlockLength">Bootstrap Block Length</label>
+                <span class="slider-val mono" id="valBlockLength">5 trades</span>
+              </div>
+              <input type="range" id="sliderBlockLength" min="1" max="30" step="1" value="5" />
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Analytical Desk -->
+      <section class="analytical-desk">
+        <!-- Executive KPI Strip -->
+        <div class="kpi-strip">
+          <div class="kpi-cell">
+            <div class="kpi-label">Eval Pass Rate</div>
+            <div class="kpi-value mono" id="kpiEvalPass">—</div>
+            <div class="kpi-sub mono" id="kpiEvalPassSub">—</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">1st Payout Survival</div>
+            <div class="kpi-value mono" id="kpiFirstPayout">—</div>
+            <div class="kpi-sub mono" id="kpiFirstPayoutSub">—</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">24m Net EUR EV (Asymmetric)</div>
+            <div class="kpi-value mono" id="kpiNetEv">—</div>
+            <div class="kpi-sub mono" id="kpiNetEvSub">—</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Fee Efficiency &amp; Ruin Check</div>
+            <div class="kpi-value mono" id="kpiFeeEff">—</div>
+            <div class="kpi-sub mono" id="kpiFeeEffSub">—</div>
+          </div>
+        </div>
+
+        <!-- Chart 1: Monte Carlo Path Fan Chart -->
+        <article class="panel chart-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Monte Carlo Evaluation Path Fan</h2>
+              <p class="panel-desc">Step 1 trajectory dispersion: passing rails vs drawdown/daily-limit breaches</p>
+            </div>
+            <div class="legend-row mono">
+              <span class="leg-item"><i class="swatch emerald"></i>Passing</span>
+              <span class="leg-item"><i class="swatch coral"></i>Breached</span>
+              <span class="leg-item"><i class="swatch muted"></i>In Progress</span>
+            </div>
+          </div>
+          <div class="canvas-wrap fan-wrap">
+            <canvas id="fanCanvas"></canvas>
+            <div class="chart-tooltip mono hidden" id="fanTooltip"></div>
+          </div>
+        </article>
+
+        <!-- Secondary Analytical Grid -->
+        <div class="secondary-grid">
+          <!-- Chart 2: Drawdown Reality Histogram -->
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Drawdown Reality Histogram</h2>
+                <p class="panel-desc">Single path DD vs p50 typical &amp; p95 worst-5% block-reshuffled DD</p>
+              </div>
+              <div class="dd-summary-pills mono" id="ddRealityPills"></div>
+            </div>
+            <div class="canvas-wrap hist-wrap">
+              <canvas id="histCanvas"></canvas>
+              <div class="chart-tooltip mono hidden" id="histTooltip"></div>
+            </div>
+          </article>
+
+          <!-- Chart 3: Funnel + 24-Month Net EUR EV Comparison -->
+          <article class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Capitalization Funnel &amp; 24-Month Net EV</h2>
+                <p class="panel-desc">Attempt survival &amp; Asymmetric vs Symmetric Slow cumulative EUR EV</p>
+              </div>
+            </div>
+
+            <div class="funnel-block" id="funnelContainer"></div>
+
+            <div class="ev-chart-header">
+              <span class="ev-subtitle">24-Month Cumulative Net EUR EV</span>
+              <div class="legend-row mono">
+                <span class="leg-item"><i class="swatch emerald"></i>Asymmetric</span>
+                <span class="leg-item"><i class="swatch amber-dash"></i>Symmetric Slow</span>
+              </div>
+            </div>
+            <div class="canvas-wrap ev-wrap">
+              <canvas id="evCanvas"></canvas>
+              <div class="chart-tooltip mono hidden" id="evTooltip"></div>
+            </div>
+
+            <table class="comparison-table mono" aria-label="Asymmetric vs Symmetric Slow Comparison">
+              <thead>
+                <tr>
+                  <th>Profile</th>
+                  <th>24m Net EV</th>
+                  <th>P(Profit &gt; 0)</th>
+                  <th>Fees</th>
+                  <th>Payouts</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonTableBody"></tbody>
+            </table>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -5,6 +5,8 @@ Standalone, zero-build interactive web terminal for prop-firm evaluation simulat
 - **Live Terminal:** https://kaloyan052.github.io/evalos/
 - **Companion Verification Toolkit:** https://github.com/kaloyan052/prereg-quant
 
+![EvalOS v1.1 Live Dark-Mode Terminal](assets/evalos_v11_live.png)
+
 ## Quickstart
 
 Run locally without any build tools or package installation:

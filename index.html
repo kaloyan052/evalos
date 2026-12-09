@@ -13,7 +13,7 @@
       <div class="brand-block">
         <div class="brand-title-row">
           <h1 class="brand-title">EvalOS</h1>
-          <span class="brand-tag">Prop-EV Terminal v1.0</span>
+          <span class="brand-tag">Prop-EV Terminal v1.1</span>
         </div>
         <p class="brand-sub">Block-Bootstrap Prop Simulation, Drawdown Reality &amp; Asymmetric Sizing</p>
       </div>
@@ -31,6 +31,8 @@
           <span class="badge-label">Fee / $1K Max DD</span>
           <span class="badge-value mono" id="headerFeePer1k">—</span>
         </div>
+        <button type="button" class="action-btn accent" id="btnCopyShareLink" title="Copy permalink URL encoding your exact firm rules, risk sizing, and edge">Copy Share Link</button>
+        <button type="button" class="action-btn" id="btnCopySummary" title="Copy compact plain-text stats card for X or Reddit">Copy X / Reddit Summary</button>
         <button type="button" class="action-btn" id="btnResample" title="Advance PRNG seed and re-run Monte Carlo paths">Resample</button>
         <button type="button" class="action-btn ghost" id="btnResetPreset" title="Restore active preset defaults">Reset</button>
       </div>
@@ -150,13 +152,13 @@
           </div>
         </section>
 
-        <!-- 3. Strategy Edge & CSV Ledger -->
+        <!-- 3. Strategy Edge & Universal Statement Importer -->
         <section class="panel">
           <div class="panel-header">
             <h2 class="panel-title">Return Generator</h2>
             <div class="mode-switch" role="tablist">
               <button type="button" class="mode-tab active" data-mode="parametric">Parametric</button>
-              <button type="button" class="mode-tab" data-mode="csv">Paste R-CSV</button>
+              <button type="button" class="mode-tab" data-mode="csv">Import Statement</button>
             </div>
           </div>
 
@@ -195,13 +197,40 @@
           </div>
 
           <div id="csvControls" class="csv-box hidden">
+            <div class="dropzone" id="statementDropzone" role="button" tabindex="0" aria-label="Upload TradingView CSV, MT5 CSV or HTML statement, or R-multiples CSV">
+              <input type="file" id="statementFileInput" class="hidden" accept=".csv,.tsv,.txt,.htm,.html" />
+              <div class="dropzone-main" id="statementFileName">Drop TradingView CSV, MT5 CSV/HTML, or R-CSV — or click to browse</div>
+              <div class="dropzone-sub">100% client-side · Zero statement data leaves your browser</div>
+            </div>
+
             <div class="csv-preset-row">
-              <button type="button" class="mini-btn" data-csv-sample="trend">+0.08R Sample</button>
+              <button type="button" class="mini-btn demo-highlight" data-csv-sample="tv_csv">Sample TradingView CSV</button>
+              <button type="button" class="mini-btn demo-highlight" data-csv-sample="mt5_csv">Sample MT5 CSV</button>
+              <button type="button" class="mini-btn" data-csv-sample="trend">+0.08R Raw</button>
               <button type="button" class="mini-btn" data-csv-sample="breakout">+0.12R Breakout</button>
               <button type="button" class="mini-btn" data-csv-sample="zero_edge">0.00R Noise</button>
             </div>
-            <textarea id="csvTextarea" rows="5" spellcheck="false" placeholder="Paste R-multiples (one per line or date,R CSV)&#10;e.g.&#10;1.50&#10;-1.00&#10;1.45"></textarea>
-            <div class="csv-stats mono" id="csvStatsReadout">No ledger loaded.</div>
+
+            <div class="one-r-row">
+              <label class="field one-r-field">
+                <span class="field-label">1R Risk ($) <span class="mono one-r-hint" id="oneRiskHint">Auto (median loss)</span></span>
+                <div class="one-r-input-wrap">
+                  <input type="number" id="inputOneRiskUsd" min="1" step="10" placeholder="Auto (inferred)" />
+                  <button type="button" class="mini-btn" id="btnClearOneRisk" title="Infer 1R from median losing trade">Auto</button>
+                </div>
+              </label>
+            </div>
+
+            <textarea id="csvTextarea" rows="5" spellcheck="false" placeholder="Paste TradingView List of Trades CSV, MT5 Deal/History CSV or HTML, or plain R-multiples&#10;e.g.&#10;1.50&#10;-1.00&#10;1.45"></textarea>
+
+            <div class="parsed-summary-card" id="parsedSummaryCard">
+              <div class="parsed-badge-row" id="parsedBadgeRow">
+                <span class="format-badge mono" id="parsedFormatBadge">Waiting</span>
+                <span class="parsed-meta mono" id="parsedMetaChip">—</span>
+              </div>
+              <div class="csv-stats mono" id="csvStatsReadout">No ledger loaded.</div>
+            </div>
+
             <div class="slider-row">
               <div class="slider-head">
                 <label for="sliderTradesYearCsv">Trades / Year (Cadence)</label>
@@ -339,6 +368,8 @@
       </section>
     </main>
   </div>
+
+  <div class="toast-notice mono hidden" id="toastNotice" role="status" aria-live="polite"></div>
 
   <script src="engine.js"></script>
   <script src="app.js"></script>

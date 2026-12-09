@@ -26,9 +26,12 @@ FORBIDDEN_TOKENS = [
     "_mis" + "sion",
     "_sta" + "ged",
     "algo" + "v01",
+    "pil" + "lar 1",
     "3-bar disp" + "lacement",
     "Zarat" + "tini",
     "ER" + "20",
+    "c:\\" + "users",
+    "c:/" + "users",
     "sk" + "-",
     "ghp" + "_",
     "AK" + "IA",
@@ -72,6 +75,23 @@ def check_dom_references() -> list[str]:
     missing = sorted(app_ids - html_ids)
     if missing:
         errors.append(f"app.js references missing HTML IDs: {missing}")
+
+    for snippet in (
+        "Sample TradingView CSV",
+        "Sample MT5 CSV",
+        "Copy Share Link",
+        "Copy X / Reddit Summary",
+    ):
+        if snippet not in html:
+            errors.append(f"index.html missing v1.1 UI control: {snippet}")
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for url in (
+        "https://kaloyan052.github.io/evalos/",
+        "https://github.com/kaloyan052/prereg-quant",
+    ):
+        if url not in readme:
+            errors.append(f"README.md missing required live link: {url}")
     return errors
 
 

@@ -6,6 +6,8 @@
     throw new Error("EvalOSEngine failed to load.");
   }
 
+  const LIVE_URL = "https://kaloyan052.github.io/evalos/";
+
   const state = {
     presetId: "ftmo_1step_100k",
     mode: "parametric",
@@ -16,9 +18,11 @@
     numPaths: 2000,
     blockLength: 5,
     seed: 20261209,
+    oneRiskUsd: null,
     csvText: Engine.generateSyntheticCsvPreset("trend", 240, 20261209),
     lastResult: null,
-    debounceTimer: null
+    debounceTimer: null,
+    toastTimer: null
   };
 
   // DOM helpers
@@ -31,8 +35,11 @@
     warningRail: $("warningRail"),
     activePresetName: $("activePresetName"),
     headerFeePer1k: $("headerFeePer1k"),
+    btnCopyShareLink: $("btnCopyShareLink"),
+    btnCopySummary: $("btnCopySummary"),
     btnResample: $("btnResample"),
     btnResetPreset: $("btnResetPreset"),
+    toastNotice: $("toastNotice"),
 
     // Firm rules
     ruleAccountSize: $("ruleAccountSize"),
@@ -59,9 +66,19 @@
     valMaxTradesDay: $("valMaxTradesDay"),
     sizingSummaryMeta: $("sizingSummaryMeta"),
 
-    // Strategy edge / CSV
+    // Strategy edge / Universal Statement Importer
     parametricControls: $("parametricControls"),
     csvControls: $("csvControls"),
+    statementDropzone: $("statementDropzone"),
+    statementFileInput: $("statementFileInput"),
+    statementFileName: $("statementFileName"),
+    inputOneRiskUsd: $("inputOneRiskUsd"),
+    btnClearOneRisk: $("btnClearOneRisk"),
+    oneRiskHint: $("oneRiskHint"),
+    parsedSummaryCard: $("parsedSummaryCard"),
+    parsedBadgeRow: $("parsedBadgeRow"),
+    parsedFormatBadge: $("parsedFormatBadge"),
+    parsedMetaChip: $("parsedMetaChip"),
     sliderMeanEdge: $("sliderMeanEdge"),
     sliderWinRate: $("sliderWinRate"),
     sliderPayoffRR: $("sliderPayoffRR"),
@@ -110,6 +127,119 @@
     if (rounded < 0) return "-EUR " + abs;
     if (showSign && rounded > 0) return "+EUR " + abs;
     return "EUR " + abs;
+  }
+
+  function showToast(message) {
+    els.toastNotice.textContent = message;
+    els.toastNotice.classList.remove("hidden");
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      els.toastNotice.classList.add("hidden");
+    }, 2600);
+  }
+
+  function copyToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return fallbackCopy(text);
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+    } finally {
+      document.body.removeChild(ta);
+    }
+    return Promise.resolve();
+  }
+
+  function setMode(mode) {
+    state.mode = mode === "csv" ? "csv" : "parametric";
+    els.modeTabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === state.mode));
+    els.parametricControls.classList.toggle("hidden", state.mode !== "parametric");
+    els.csvControls.classList.toggle("hidden", state.mode !== "csv");
+  }
+
+  function applyDecodedConfig(cfg) {
+    if (!cfg) return;
+    applyPreset(cfg.presetId);
+
+    els.ruleAccountSize.value = cfg.accountSize;
+    els.ruleDdType.value = cfg.ddType;
+    els.ruleStep1Target.value = cfg.step1TargetPct;
+    els.ruleStep2Target.value = cfg.step2TargetPct;
+    els.ruleDailyLoss.value = cfg.dailyLossPct;
+    els.ruleMaxDd.value = cfg.maxDdPct;
+    els.ruleBestDayCap.value = cfg.bestDayCapPct;
+    els.ruleProfitSplit.value = cfg.profitSplitPct;
+    els.ruleFeeAmount.value = cfg.feeAmount;
+    els.ruleBillingCombo.value = cfg.feeCurrency + "_" + cfg.billingType;
+    els.rulePayoutTarget.value = cfg.payoutTargetPct;
+    els.ruleFxRate.value = cfg.fxUsdPerEur;
+
+    els.sliderEvalRisk.value = cfg.evalRiskPct;
+    els.sliderFundedPre.value = cfg.fundedRiskPrePct;
+    els.sliderFundedPost.value = cfg.fundedRiskPostPct;
+    els.sliderMaxTradesDay.value = cfg.maxTradesPerDay;
+
+    state.meanEdge = cfg.meanEdge;
+    state.winRatePct = cfg.winRatePct;
+    state.payoffRR = cfg.payoffRR;
+    els.sliderMeanEdge.value = Math.max(-0.15, Math.min(0.4, cfg.meanEdge)).toFixed(3);
+    els.sliderWinRate.value = cfg.winRatePct.toFixed(1);
+    els.sliderPayoffRR.value = cfg.payoffRR.toFixed(2);
+    els.sliderTradesYear.value = cfg.tradesPerYear;
+    els.sliderTradesYearCsv.value = cfg.tradesPerYear;
+
+    els.sliderNumPaths.value = cfg.numPaths;
+    els.sliderBlockLength.value = cfg.blockLength;
+    state.seed = cfg.seed;
+
+    state.oneRiskUsd = cfg.oneRiskUsd || null;
+    els.inputOneRiskUsd.value = cfg.oneRiskUsd ? String(cfg.oneRiskUsd) : "";
+
+    setMode(cfg.mode);
+    syncReadouts();
+  }
+
+  function readUploadedStatementFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      const buf = reader.result;
+      let text = "";
+      if (buf instanceof ArrayBuffer) {
+        const bytes = new Uint8Array(buf);
+        let encoding = "utf-8";
+        if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+          encoding = "utf-16le";
+        } else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+          encoding = "utf-16be";
+        }
+        try {
+          text = new TextDecoder(encoding).decode(bytes);
+        } catch (_err) {
+          text = new TextDecoder("utf-8").decode(bytes);
+        }
+      } else {
+        text = String(buf || "");
+      }
+
+      els.csvTextarea.value = text;
+      els.statementFileName.textContent = "Loaded: " + file.name + " (client-side only)";
+      setMode("csv");
+      runAndRender();
+      showToast("Parsed " + file.name + " locally");
+    };
+    reader.readAsArrayBuffer(file);
   }
 
   function applyPreset(presetId) {
@@ -205,7 +335,11 @@
         ? Number(els.sliderTradesYearCsv.value)
         : Number(els.sliderTradesYear.value);
 
+    const rawOneRisk = els.inputOneRiskUsd.value.trim();
+    const oneRiskUsd = rawOneRisk !== "" && Number(rawOneRisk) > 0 ? Number(rawOneRisk) : null;
+
     return {
+      presetId: state.presetId,
       accountSize: Number(els.ruleAccountSize.value),
       ddType: els.ruleDdType.value,
       step1TargetPct: Number(els.ruleStep1Target.value),
@@ -233,6 +367,7 @@
       numPaths: Number(els.sliderNumPaths.value),
       blockLength: Number(els.sliderBlockLength.value),
       seed: state.seed,
+      oneRiskUsd,
       csvText: els.csvTextarea.value
     };
   }
@@ -257,17 +392,60 @@
 
   function renderCsvStats(res) {
     if (state.mode !== "csv") return;
-    const parsed = Engine.parseRMultiplesCsv(els.csvTextarea.value, res.config.evalRiskPct);
+    const rawOneRisk = els.inputOneRiskUsd.value.trim();
+    const oneRiskUsd = rawOneRisk !== "" && Number(rawOneRisk) > 0 ? Number(rawOneRisk) : null;
+    const parsed = Engine.parseTradeStatement(els.csvTextarea.value, {
+      riskPctForBaseline: res.config.evalRiskPct,
+      oneRiskUsd
+    });
+
+    let badgeCls = "format-badge mono";
     if (!parsed.valid) {
+      badgeCls += " err";
+      els.parsedFormatBadge.className = badgeCls;
+      els.parsedFormatBadge.textContent = parsed.formatLabel || "Parse Error";
+      els.parsedMetaChip.textContent = parsed.count + " trades";
+      els.oneRiskHint.textContent = "Auto (median loss)";
       els.csvStatsReadout.textContent = parsed.error + " (Falling back to parametric until valid.)";
       return;
     }
+
+    if (parsed.format === "tradingview_csv") badgeCls += " tv";
+    else if (parsed.format === "mt5_csv" || parsed.format === "mt5_html") badgeCls += " mt5";
+    else badgeCls += " raw";
+
+    els.parsedFormatBadge.className = badgeCls;
+    els.parsedFormatBadge.textContent = parsed.formatLabel;
+
+    let metaText = parsed.count + " trades";
+    if (parsed.skippedRows > 0) {
+      if (parsed.format === "tradingview_csv") {
+        metaText += " · " + parsed.skippedRows + " entry rows deduped";
+      } else if (parsed.format === "mt5_csv" || parsed.format === "mt5_html") {
+        metaText += " · " + parsed.skippedRows + " non-close rows skipped";
+      }
+    }
+    els.parsedMetaChip.textContent = metaText;
+
+    let riskLabel = "1R Native";
+    if (parsed.usedOneRiskUsd !== null) {
+      const usedStr = "$" + Math.round(parsed.usedOneRiskUsd).toLocaleString("en-US");
+      const infStr = "$" + Math.round(parsed.inferredOneRiskUsd).toLocaleString("en-US");
+      riskLabel = "1R " + usedStr + (parsed.oneRiskSource === "user" ? " (manual)" : " (inferred)");
+      els.oneRiskHint.textContent =
+        parsed.oneRiskSource === "user"
+          ? "Manual " + usedStr + " · inferred " + infStr
+          : "Inferred " + infStr + " median loss";
+    } else {
+      els.oneRiskHint.textContent = "Native R-multiples";
+    }
+
     els.csvStatsReadout.textContent =
-      "N=" + parsed.count +
+      riskLabel +
       " | Mean " + (parsed.meanR >= 0 ? "+" : "") + parsed.meanR.toFixed(3) + "R" +
-      " | Std " + parsed.stdR.toFixed(2) + "R" +
       " | WR " + parsed.winRatePct.toFixed(1) + "%" +
-      " | Raw DD " + parsed.singlePathMaxDDPct.toFixed(2) + "%";
+      " | Payoff " + parsed.payoffRatio.toFixed(2) + "R" +
+      " | Raw DD " + parsed.singlePathMaxDDPct.toFixed(1) + "%";
   }
 
   function renderKpis(res) {
@@ -774,6 +952,42 @@
       runAndRender();
     });
 
+    els.btnCopyShareLink.addEventListener("click", () => {
+      const cfg = gatherConfig();
+      const shareState = { ...cfg };
+      // Never embed private statement rows in URL; encode effective statistical edge cleanly
+      if (shareState.mode === "csv" && state.lastResult && state.lastResult.csvParsed && state.lastResult.csvParsed.valid) {
+        const p = state.lastResult.csvParsed;
+        shareState.mode = "parametric";
+        shareState.meanEdge = p.meanR;
+        shareState.winRatePct = p.winRatePct;
+        shareState.payoffRR = p.payoffRatio > 0 ? p.payoffRatio : shareState.payoffRR;
+      }
+      const hash = Engine.encodeConfigToHash(shareState);
+      const isWeb = window.location.protocol === "http:" || window.location.protocol === "https:";
+      const shareUrl = isWeb
+        ? window.location.origin + window.location.pathname + hash
+        : LIVE_URL + hash;
+      if (isWeb && window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", hash);
+      }
+      copyToClipboard(shareUrl).then(() => {
+        showToast("Share link copied to clipboard");
+      });
+    });
+
+    els.btnCopySummary.addEventListener("click", () => {
+      if (!state.lastResult) return;
+      const summary = Engine.formatShareSummary(
+        state.lastResult,
+        els.activePresetName.textContent,
+        LIVE_URL
+      );
+      copyToClipboard(summary).then(() => {
+        showToast("X / Reddit summary copied");
+      });
+    });
+
     // Firm rules inputs
     [
       els.ruleAccountSize,
@@ -824,12 +1038,52 @@
     // Mode tabs
     els.modeTabs.forEach((tab) => {
       tab.addEventListener("click", () => {
-        state.mode = tab.dataset.mode;
-        els.modeTabs.forEach((t) => t.classList.toggle("active", t === tab));
-        els.parametricControls.classList.toggle("hidden", state.mode !== "parametric");
-        els.csvControls.classList.toggle("hidden", state.mode !== "csv");
+        setMode(tab.dataset.mode);
         runAndRender();
       });
+    });
+
+    // Drag-and-drop & file picker for Universal Statement Importer
+    els.statementDropzone.addEventListener("click", () => {
+      els.statementFileInput.click();
+    });
+    els.statementDropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        els.statementFileInput.click();
+      }
+    });
+    els.statementFileInput.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) readUploadedStatementFile(f);
+      e.target.value = "";
+    });
+    ["dragenter", "dragover"].forEach((ev) => {
+      els.statementDropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.statementDropzone.classList.add("drag-over");
+      });
+    });
+    ["dragleave", "drop"].forEach((ev) => {
+      els.statementDropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.statementDropzone.classList.remove("drag-over");
+      });
+    });
+    els.statementDropzone.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) readUploadedStatementFile(f);
+    });
+
+    // 1R Risk ($) manual override & Auto reset
+    els.inputOneRiskUsd.addEventListener("input", scheduleRun);
+    els.inputOneRiskUsd.addEventListener("change", scheduleRun);
+    els.btnClearOneRisk.addEventListener("click", () => {
+      els.inputOneRiskUsd.value = "";
+      state.oneRiskUsd = null;
+      runAndRender();
     });
 
     // CSV textarea & sample presets
@@ -837,13 +1091,35 @@
     els.csvTextarea.addEventListener("input", scheduleRun);
     els.csvSampleBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
+        const sampleKind = btn.dataset.csvSample;
+        const count = sampleKind === "tv_csv" || sampleKind === "mt5_csv" ? 160 : 240;
         els.csvTextarea.value = Engine.generateSyntheticCsvPreset(
-          btn.dataset.csvSample,
-          240,
-          20261209
+          sampleKind,
+          count,
+          sampleKind === "mt5_csv" ? 20261210 : 20261209
         );
+        els.inputOneRiskUsd.value = "";
+        state.oneRiskUsd = null;
+        if (sampleKind === "tv_csv") {
+          els.statementFileName.textContent = "Demo loaded: TradingView List of Trades CSV (160 trades)";
+        } else if (sampleKind === "mt5_csv") {
+          els.statementFileName.textContent = "Demo loaded: MetaTrader 5 Deal History CSV (160 trades)";
+        } else {
+          els.statementFileName.textContent = "Drop TradingView CSV, MT5 CSV/HTML, or R-CSV — or click to browse";
+        }
+        setMode("csv");
         runAndRender();
       });
+    });
+
+    // Live hashchange support for pasted permalink configs
+    window.addEventListener("hashchange", () => {
+      const decoded = Engine.decodeConfigFromHash(window.location.hash);
+      if (decoded) {
+        applyDecodedConfig(decoded);
+        runAndRender();
+        showToast("Loaded configuration from share link");
+      }
     });
 
     // Canvas hover interactivity
@@ -868,10 +1144,15 @@
     });
   }
 
-  // Init
-  applyPreset("ftmo_1step_100k");
-  syncEdgeFromWinOrRR();
-  syncReadouts();
+  // Init (hydrate from #cfg= permalink if present)
+  const initialHashConfig = Engine.decodeConfigFromHash(window.location.hash);
+  if (initialHashConfig) {
+    applyDecodedConfig(initialHashConfig);
+  } else {
+    applyPreset("ftmo_1step_100k");
+    syncEdgeFromWinOrRR();
+    syncReadouts();
+  }
   wireEvents();
   runAndRender();
 })();
